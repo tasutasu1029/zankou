@@ -44,6 +44,8 @@ let IL=0,IR=0,IT=0,CX=640,CY=360,AX=620,AY=340,VW=1280,VH=720,port=false,MW=900,
  g.fillRect=(x,y,w,h)=>{if(w*h>9e4)return N.fillRect(x,y,w,h);g.beginPath();g.rect(x,y,w,h);g.fill()};
 })();
 let btns=[],sized=false;const TAU=Math.PI*2,GOLD='255,209,133',RED='235,56,71',PALE='219,224,240',TOP=60;
+// ---- 版：変更して公開するたびに上げる（題名画面の下に出る）----
+const APP_VER='3-12';
 // ---- バランス調整値（数字をいじるのはここ）----
 const BAL={
  reachMin:55,reach:195,reachUp:.4,  // 踏み込み距離：最短・初期の最大・恒久強化で伸びる割合の上限
@@ -423,7 +425,7 @@ function title(){lurkers();embers(34,GOLD,.6);
  const can=meta.l.some(l=>meta.e>=5*(l+1));
  [['灯を強める','up'],['妖の図鑑','book'],['夜の記録','record']].forEach(([t,n],i)=>{const by=y+92+i*62;btn([x,by,w,50],t,()=>go(n),{size:21});if(n==='up'&&can)circle(x+w-22,by+25,5,GOLD,.5+.5*Math.sin(now*4))});
  text(best?'最高 '+best+'　最深 第 '+(meta.deep||1)+' 夜':'スライドしてはなし、妖を斬る',x+w/2,y+305,17,GOLD,.85);
- mute(port?356:MW-90,port?16:MH-50);g.restore()}
+ text('版 '+APP_VER,MW/2,MH-10,13,PALE,.5);mute(port?356:MW-90,port?16:MH-50);g.restore()}
 // 10点で一周。二周目からは色を変えて重ねるので上限なし
 const LAP=[GOLD,'255,135,80','130,195,255','190,150,255','130,225,160'];
 function dots(x,y,n,gap,r){const w=r*1.5,h=r*3.2,bar=(cx,c,a,o=0)=>{g.beginPath();g.rect(cx-w/2-o,y-h/2-o,w+o*2,h+o*2);if(o){g.strokeStyle=rgba(c,a);g.lineWidth=1.5;g.stroke()}else{g.fillStyle=rgba(c,a);g.fill()}};
