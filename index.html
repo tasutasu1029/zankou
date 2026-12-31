@@ -45,7 +45,7 @@ let IL=0,IR=0,IT=0,CX=640,CY=360,AX=620,AY=340,VW=1280,VH=720,port=false,MW=900,
 })();
 let btns=[],sized=false;const TAU=Math.PI*2,GOLD='255,209,133',RED='235,56,71',PALE='219,224,240',TOP=60;
 // ---- 版：変更して公開するたびに上げる（題名画面の下に出る）----
-const APP_VER='4-0';
+const APP_VER='4-1';
 // ---- バランス調整値（数字をいじるのはここ）----
 const BAL={
  reachMin:55,reach:195,reachUp:.4,  // 踏み込み距離：最短・初期の最大・恒久強化で伸びる割合の上限
@@ -188,19 +188,23 @@ let btnState='',ready=0,sure=0,sure2=0,note='',noteT=0;
 // 中断から戻る時は、三つ数えてから動き出す
 const COUNT=.6,unpause=()=>{state='play';queued=null;ready=COUNT*3};
 const go=n=>{state=n;queued=null;sfx(330,500,.12,'sine',.1)};
-const start=day=>{day=day===true?today():0;const q=saved();if(q){S=q;log(q,'中断');bank();drop()}reset(day);S.t0=Date.now();meta.runs=(meta.runs||0)+1;save();state='play';ready=0;sfx(220,660,.6)};
+const start=day=>{day=day===true?today():0;const q=saved();if(q){S=q;log(q,'中断');bank();drop()}reset(day);S.t0=Date.now();meta.runs=(meta.runs||0)+1;save();state='play';ready=COUNT*3;sfx(220,660,.6)};
+// 中断した夜を片づける（始めはしない）。得点の分の残り火と記録は受け取る
+let wipeAt=-9,wnote='',wnoteT=0;const discard=()=>{const q=saved();if(!q)return;S=q;log(q,'中断');bank();S.over=true;drop();wipeAt=now;wnote='中断した夜を終えた　残り火 +'+S.paid;wnoteT=now+3;sfx(400,180,.35,'sine',.12)};
+const fresh=day=>{if(now-wipeAt>.8)start(day)},onward=()=>{resume();if(state==='pause')unpause()};
 function bank(){S.earn=Math.max(0,Math.floor(S.score/BAL.ember)+(S.score>0)-S.paid);S.paid+=S.earn;meta.e+=S.earn;meta.deep=Math.max(meta.deep||1,S.wave);
  meta.kills=(meta.kills||0)+S.total-S.ck;S.ck=S.total;meta.bosses=(meta.bosses||0)+S.bosses-S.cb;S.cb=S.bosses;meta.combo=Math.max(meta.combo||0,S.maxc);
  feats();S.fresh=S.fresh||S.score>best;best=Math.max(best,S.score);if(S.day){const d=meta.day;if(!d||S.day>d.d)meta.day={d:S.day,best:S.score,wave:S.wave};else if(S.day===d.d&&S.score>d.best)meta.day={d:S.day,best:S.score,wave:S.wave}}save()}
-function buy(i){if(age<.4)return;const c=5*(meta.l[i]+1);if(meta.e>=c){meta.e-=c;meta.l[i]++;save();sfx(440,880,.3)}else sfx(160,110,.15,'sine',.12)}
+function buy(i){if(age<.4)return;const c=5*(meta.l[i]+1);if(meta.e>=c){meta.e-=c;meta.l[i]++;save();sfx(440,880,.3)}else{poor={i,t:now+.7};sfx(160,110,.15,'sine',.12)}}
+let poor={i:-1,t:0};
 const inRect=(q,r)=>q.mx>r[0]&&q.mx<r[0]+r[2]&&q.my>r[1]&&q.my<r[1]+r[3];
 function press(q){
  if(port)return;
  if(state==='over'&&wait<=.8||(state==='choose'||state==='dawn')&&wait<=.8)return;
  if(state==='intro'){fromIntro=true;go('title');return}
  if(state==='title'&&fromIntro)return;
- if(q){if(btnState!==state)return;const b=btns.find(b=>inRect(q,b.r));if(b)b.fn();return}
- if(state==='title')saved()?resume():start();else if(state==='pause')unpause();else if(state==='over')start(!!S.day);else if(state==='dawn')offer();else if(state!=='choose')go('title')}
+ if(q){if(btnState!==state)return;const far=b=>Math.hypot(Math.max(b.r[0]-q.mx,0,q.mx-b.r[0]-b.r[2]),Math.max(b.r[1]-q.my,0,q.my-b.r[1]-b.r[3])),b=btns.find(b=>inRect(q,b.r))||btns.filter(b=>b.soft&&far(b)<8).sort((a,b)=>far(a)-far(b))[0];if(b)b.fn();return}
+ if(state==='title')saved()?onward():fresh();else if(state==='pause')unpause();else if(state==='over')start(!!S.day);else if(state==='dawn')offer();else if(state!=='choose')go('title')}
 // 大太刀：引き絞って放つと、灯を燃やして大きく深く斬る。倒した数だけ灯が戻る
 const bigCost=()=>awake()||S.free?0:BAL.big*(S.blade===4?.5:1)*(1-.2*S.m.oda),canBig=()=>S.light>bigCost()+2;
 const tenth=()=>{if(S.combo%10===0&&syn('連火')){S.free=true;pop(S.x,S.y-50,'次の大太刀は灯がいらない',GOLD,20,1.4)}};
@@ -210,21 +214,23 @@ function tap(x,y,f=1,big=false){if(S.cd<=0&&S.dash<=0&&ready<=0)dash(x,y,f,big);
 function choose(i){if(i>=0){const k=S.picks[i],c=CARDS[k],before=SYN.filter(a=>syn(a[0])).length;c[5](S.m,grow(k,c[2]),grow(k,c[4]));S.got[k]=(S.got[k]||0)+1;
  const now_=SYN.filter(a=>syn(a[0]));if(now_.length>before)pop(CX,CY+40,'合わせ技「'+now_.map(a=>a[0]).join('・')+'」',PALE,34,2.2)}else S.light+=S.max*BAL.skipHeal;
  const m=S.m;m.len=lim(m.len,.6,1.9);m.cd=lim(m.cd,.55,2);m.cost=lim(m.cost,.4,2.5);m.drain=lim(m.drain,.55,2.2);m.gain=lim(m.gain,.4,2.2);m.hurt=lim(m.hurt,.5,2.2);m.width=lim(m.width,.7,2.6);m.atk=lim(m.atk,.5,9);
- sfx(330,990,.4);S.max+=3;S.light=Math.min(S.light,S.max);S.wave++;if(S.wave%10===1){S.light=S.max;pop(CX,CY+84,RULES[1+(chapter()-1)%3],PALE,30,3)}S.sn=0;{const L=luck(4);S.omen=S.wave>=4&&S.wave%3&&L()<.45?L()*OMENS.length|0:-1}S.wt=22;S.inv=1.2;S.choosing=false;state='play';ready=0;S.second=0;if(S.wave%10===0){boss();S.second=20}else if(S.wave%3===0)boss();keep()}
+ sfx(330,990,.4);S.max+=3;S.light=Math.min(S.light,S.max);S.wave++;if(S.wave%10===1){S.light=S.max;pop(CX,CY+84,RULES[1+(chapter()-1)%3],PALE,30,3)}S.sn=0;{const L=luck(4);S.omen=S.wave>=4&&S.wave%3&&L()<.45?L()*OMENS.length|0:-1}S.wt=22;S.inv=1.2;S.choosing=false;state='play';ready=COUNT*2;S.second=0;if(S.wave%10===0){boss();S.second=20}else if(S.wave%3===0)boss();keep()}
 
 cv.addEventListener('pointerdown',e=>{e.preventDefault();if(e.pointerType==='mouse'&&e.button)return;audio();const q=pos(e);
- if(port)return;if(state!=='play')return press(q);if(q.y<IT+TOP&&q.x>VW-Math.max(70,IR+64)){state='pause';queued=null;return}
+ if(port)return;if(state!=='play'){hit={id:e.pointerId,x:e.clientX,y:e.clientY,s:state};return}hit=null;if(q.y<IT+TOP&&q.x>VW-Math.max(70,IR+64)){state='pause';queued=null;return}
  mouse=q;if(aim)return;try{cv.setPointerCapture(e.pointerId)}catch(_){}
  aim={id:e.pointerId,cx:e.clientX,cy:e.clientY,x:q.x,y:q.y,tx:q.x,ty:q.y,on:false}});
 function slide(e){const q=pos(e);aim.tx=q.x;aim.ty=q.y;const d=Math.hypot(e.clientX-aim.cx,e.clientY-aim.cy);aim.on=d>14;aim.f=lim((d-14)/(BAL.slideFull-14),0,1)}
-cv.addEventListener('pointerup',e=>{if(!aim||e.pointerId!==aim.id)return;slide(e);if(aim.on&&state==='play')tap(aim.tx-aim.x,aim.ty-aim.y,aim.f,aim.hold>=BAL.hold);aim=null});
-cv.addEventListener('pointercancel',e=>{if(aim&&e.pointerId===aim.id)aim=null});
+cv.addEventListener('pointerup',e=>{if(!aim||e.pointerId!==aim.id)return;slide(e);if(aim.on&&state==='play')tap(aim.tx-aim.x,aim.ty-aim.y,aim.f,aim.hold>=BAL.hold);else if(state==='play'&&!S.cuts&&ready<=0){S.pops=S.pops.filter(p=>p.s!=='スライドしてはなす');pop(S.x,S.y-40,'スライドしてはなす',GOLD,20,1.2)}aim=null});
+// 画面のボタンは、指をはなした時に効く。すべらせた指では押されない
+let hit=null;cv.addEventListener('pointerup',e=>{const h=hit;if(!h||h.id!==e.pointerId)return;hit=null;if(state===h.s&&Math.hypot(e.clientX-h.x,e.clientY-h.y)<=14){audio();press(pos(e))}});
+cv.addEventListener('pointercancel',e=>{hit=null;if(aim&&e.pointerId===aim.id)aim=null});
 cv.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')mouse=pos(e);if(aim&&e.pointerId===aim.id)slide(e)});
 for(const t of['touchstart','touchmove','gesturestart','dblclick','contextmenu'])cv.addEventListener(t,e=>e.preventDefault(),{passive:false});
 addEventListener('keydown',e=>{if(e.code==='Space')e.preventDefault();if(e.repeat)return;audio();if(port)return;if(state==='over'&&e.code==='KeyR'){if(wait>.8)start(!!S.day);return}
  if(state==='play'){if(e.code==='Escape')state='pause';else if(e.code==='Space'){const x=mouse.x-S.x,y=mouse.y-S.y,a=reachOf(0),b=reachOf(1);tap(x,y,lim((Math.hypot(x,y)-a)/(b-a||1),0,1),e.shiftKey)}}
- else if(state==='choose'){if(wait>.8&&/^Digit[123]$/.test(e.code))choose(+e.code[5]-1)}
- else if(e.code==='Escape'&&state!=='over'&&state!=='dawn'&&state!=='pause')go(state==='hist'||state==='feats'?'record':'title');else if(e.code==='Escape'&&state==='pause')unpause();else if(e.code==='Space'||e.code==='Enter')press()});
+ else if(state==='choose'){const m=/^(?:Digit|Numpad)([0-4])$/.exec(e.code);if(wait>.8&&m){const k=+m[1];if(k===0||k===4)choose(-1);else if(k<=S.picks.length)choose(k-1)}}
+ else if(e.code==='Escape'&&state!=='over'&&state!=='dawn'&&state!=='pause')go(state==='hist'||state==='feats'?'record':'title');else if(e.code==='Escape'&&state==='pause')unpause();else if(e.code==='Enter'||e.code==='Space'&&state!=='over'&&state!=='dawn')press()});
 function leave(){keep();queued=null;aim=null;if(state==='play')state='pause'}
 addEventListener('blur',leave);document.addEventListener('visibilitychange',()=>{if(document.hidden)leave()});
 
@@ -424,8 +430,9 @@ function world(){g.setTransform(scale,0,0,scale,0,0);g.save();if(state==='play'&
  g.restore();frame(PALE,.6,2);frame(GOLD,1,3.5,Math.max(0,S.wt)/22,6);g.restore();
  hud();if(locked||runFail||saveFail)text(locked?'新しい版の記録があるため、保存しません':'保存できていません（空き容量を確認）',CX,CY-AY+32,14,RED);
  if(S.wave===1&&S.time<22&&state==='play')text('青い線が満ちると覚醒する',CX,CY+AY-55,16,PALE,.6);
- if(S.wave===1&&S.time<22&&state==='play')text(S.time<4.5?'長くスライドするほど、遠くへ踏み込む':S.time<9?'まっすぐ中心を斬るほど、深く斬れる':S.time<13.5?'灯は少しずつ燃え尽きる。斬れば戻る':S.time<18?'まとめて倒すほど、灯が多く戻る':'空振りは気力を失い、隙ができる',CX,CY+AY-27,21,PALE,.9);
- if(ready>0&&state==='play'){const u=ready/COUNT%1;circle(S.x,S.y,24+60*u,GOLD,.8*(1-u*.6),2.5);text(Math.ceil(ready/COUNT),S.x,S.intro?CY+100:S.y+(S.y<CY-70?112:-46),64,GOLD,.35+.65*u)}
+ if(S.wave===1&&S.time<22&&state==='play')text(!S.cuts?'指をすべらせて、はなすと斬る':S.time<4.5?'長くスライドするほど、遠くへ踏み込む':S.time<9?'まっすぐ中心を斬るほど、深く斬れる':S.time<13.5?'灯は少しずつ燃え尽きる。斬れば戻る':S.time<18?'まとめて倒すほど、灯が多く戻る':'空振りは気力を失い、隙ができる',CX,CY+AY-27,21,PALE,.9);
+ if(S.day&&state==='play'&&S.wave===1&&S.time<3){text('今日の刀　'+BLADES[S.blade][0]+'（'+BLADES[S.blade][1]+'）',CX,CY-AY+44,20,GOLD);text('灯を強めた分は効かない',CX,CY-AY+70,15,PALE,.7)}
+ if(ready>0&&state==='play'){const u=ready/COUNT%1;circle(S.x,S.y,24+60*u,GOLD,.8*(1-u*.6),2.5);text(Math.ceil(ready/COUNT),S.x,S.intro?CY+150:S.y+(S.y<CY-70?112:-46),64,GOLD,.35+.65*u)}
  if(S.wave===2&&S.wt>9&&state==='play')text(S.wt>15?'長く引いて待つと、灯を燃やして大太刀':'大太刀で倒した数だけ、灯が戻る',CX,CY+AY-27,21,PALE,.9);
  if(S.intro&&state==='play'){const a=Math.min(1,S.intro.t,(2.5-S.intro.t)*4);g.fillStyle=rgba('7,7,10',.6*a);g.fillRect(CX-AX,CY-96,AX*2,72);line(CX-AX,CY-96,CX+AX,CY-96,RED,a,2);line(CX-AX,CY-24,CX+AX,CY-24,RED,a,2);text(S.intro.n,CX,CY-47,36,RED,a)}}
 // ---- screens ----
@@ -439,10 +446,11 @@ function flame(x,y,h){const sway=Math.sin(now*2.3)*h*.06+Math.sin(now*5.7)*h*.02
   g.beginPath();g.moveTo(x+sway*k,y-t);g.bezierCurveTo(x+w*.3,y-t*.62,x+w,y-t*.36,x+w*.8,y-t*.1);g.bezierCurveTo(x+w*.5,y+h*.1,x-w*.5,y+h*.1,x-w*.8,y-t*.1);g.bezierCurveTo(x-w,y-t*.36,x-w*.2,y-t*.6,x+sway*k,y-t);g.fillStyle=rgba(c,.92);g.fill()}}
 function foe(k,x,y,r,a=1){const rot=k===3?now*.6:now*.35+k;g.save();g.globalAlpha*=a;glow(x,y,r*2.4,TINT[k],.35);body(k,x,y,r,rot);g.fillStyle='#2a0c14';g.fill();g.lineJoin='round';g.strokeStyle=rgba(TINT[k]);g.lineWidth=3;g.stroke();mark(k,x,y,r,TINT[k]);if(k===5){g.beginPath();g.arc(x,y,r*1.4,-1.5,.5);g.strokeStyle=rgba(PALE,.9);g.lineWidth=4;g.stroke()}g.restore()}
 function lurkers(){for(const[k,x,y,r,p]of[[0,.05,.2,20,0],[1,.95,.34,24,2],[2,.9,.9,22,4],[4,.08,.84,26,1]])foe(k,x*MW+Math.sin(now*.5+p)*10,y*MH+Math.cos(now*.4+p)*8,r,.22+.13*Math.sin(now*.8+p))}
-function btn(r,label,fn,o={}){btns.push({r,fn});const[x,y,w,h]=r;g.fillStyle=o.main?'rgba(255,209,133,.16)':'#14141c';g.fillRect(x,y,w,h);g.strokeStyle=rgba(GOLD,o.main?.9:.3);g.lineWidth=o.main?2.5:1.5;g.strokeRect(x,y,w,h);
+function btn(r,label,fn,o={}){btns.push({r,fn,soft:!o.hard});const[x,y,w,h]=r;g.fillStyle=o.main?'rgba(255,209,133,.16)':'#14141c';g.fillRect(x,y,w,h);g.strokeStyle=rgba(GOLD,o.main?.9:.3);g.lineWidth=o.main?2.5:1.5;g.strokeRect(x,y,w,h);
  if(o.main)glow(x+w/2,y+h/2,h*.9,GOLD,.12);text(label,x+w/2,y+h/2+(o.size||24)*.36,o.size||24,o.main?GOLD:PALE)}
 const mute=(x,y)=>btn([x,y,78,38],meta.mute?'音 切':'音 入',()=>{meta.mute=!meta.mute;save()},{size:18});
 function head(s,sub){text(s,MW/2,52,34,PALE);if(sub)text(sub,MW/2,80,16,PALE,.6);line(MW/2-70,94,MW/2+70,94,GOLD,.4,1)}
+const keys=()=>!('ontouchstart' in window)&&matchMedia('(hover:hover)').matches;
 const back=(to='title')=>btn(port?[130,752,200,52]:[355,370,190,46],'戻る',()=>go(to),{size:21});
 function cards(x,y,w,h){const k=Object.keys(S.got),N=k.length;if(!N){text('まだ何も得ていない',x+w/2,y+24,16,PALE,.45);return}
  const cols=N>12?5:N>6?4:3,rows=Math.ceil(N/cols),st=Math.min(40,(h+6)/rows),ch=Math.min(34,st-5),cw=(w-8*(cols-1))/cols;
@@ -465,11 +473,12 @@ function title(){lurkers();embers(34,GOLD,.6);
  const show=phase(t,.65,1);
  g.save();g.globalAlpha=show;g.translate((1-show)*50,0);
  const x=port?70:540,w=port?320:300,y=port?350:54;
- if(saved()){btn([x,y,w,42],'続きから',resume,{main:true,size:23});btn([x,y+50,w,36],now<sure?'もう一度で最初から':'最初から',()=>{if(now<sure){if(sure-now>2.5)return;sure=0;start()}else{sure=now+3;sfx(330,500,.12,'sine',.1)}},{size:16})}else btn([x,y,w,76],'灯をともす',start,{main:true,size:30});
+ const run=saved(),twice=(t,set)=>()=>{if(now<t){if(t-now>2.5)return;set(0);discard()}else{set(now+3);sfx(330,500,.12,'sine',.1)}};
+ if(run){btn([x,y-16,w,48],'続きから　'+(run.day?'今日の夜 ':'')+'第 '+run.wave+' 夜',onward,{main:true,size:run.day?19:22});btn([x,y+42,w,38],now<sure?'もう一度で、続きが消える':'続きを消す',twice(sure,v=>sure=v),{size:16})}else btn([x,y,w,76],'灯をともす',()=>fresh(),{main:true,size:30});
  const can=meta.l.some(l=>meta.e>=5*(l+1));
- const hw=(w-8)/2,dot=(bx,by)=>circle(bx+hw-10,by+11,4,GOLD,.5+.5*Math.sin(now*4)),dayGo=()=>{if(saved()&&!(now<sure2)){sure2=now+3;sfx(330,500,.12,'sine',.1)}else if(now<sure2&&sure2-now>2.5)return;else{sure2=0;start(true)}};
- [[now<sure2?'もう一度で始める':'今日の夜',dayGo],['刀を選ぶ',()=>go('blade')],['灯を強める',()=>go('up')],['妖の図鑑',()=>go('book')],['合わせ技',()=>go('arts')],['夜の記録',()=>go('record')]].forEach(([t,f],i)=>{const bx=x+(i%2)*(hw+8),by=y+92+Math.floor(i/2)*62;btn([bx,by,hw,50],t,f,{size:t.length>6?16:20});if(i===2&&can)dot(bx,by);if(i===1&&BLADES.some((b,j)=>b[3]()&&!(meta.seen>>j&1)&&j))dot(bx,by)});
- text(best?'最高 '+best+'　最深 第 '+(meta.deep||1)+' 夜':'スライドしてはなし、妖を斬る',x+w/2,y+298,17,GOLD,.85);
+ const hw=(w-8)/2,dot=(bx,by)=>circle(bx+hw-10,by+11,4,GOLD,.5+.5*Math.sin(now*4)),dayGo=run?twice(sure2,v=>sure2=v):()=>fresh(true);
+ [[run&&now<sure2?'もう一度で続きを消す':'今日の夜',dayGo],['刀を選ぶ',()=>go('blade')],['灯を強める',()=>go('up')],['妖の図鑑',()=>go('book')],['合わせ技',()=>go('arts')],['夜の記録',()=>go('record')]].forEach(([t,f],i)=>{const bx=x+(i%2)*(hw+8),by=y+92+Math.floor(i/2)*62;btn([bx,by,hw,50],t,f,{size:t.length>6?14:20});if(i===2&&can)dot(bx,by);if(i===1&&BLADES.some((b,j)=>b[3]()&&!(meta.seen>>j&1)&&j))dot(bx,by)});
+ if(now<wnoteT)text(wnote,x+w/2,y+298,16,GOLD);else text(best?'最高 '+best+'　最深 第 '+(meta.deep||1)+' 夜':'スライドしてはなし、妖を斬る',x+w/2,y+298,17,GOLD,.85);
  {const d=meta.day&&meta.day.d===today()?'今日の夜の最高 '+meta.day.best:meta.clears?'夜明けを見た回数 '+meta.clears:'';if(d)text(d,x+w/2-40,y+322,14,PALE,.6)}
  text('版 '+APP_VER,16+tw('版 '+APP_VER,13)/2,MH-10,13,PALE,.5);mute(port?356:MW-90,port?16:MH-50);g.restore()}
 // 10点で一周。二周目からは色を変えて重ねるので上限なし
@@ -485,7 +494,7 @@ function upgrades(){embers(18,GOLD,.4);head('灯を強める',saved()?'続きの
   text(u[0],x+w/2,y+h*.2,27,PALE);text(u[1],x+w/2,y+h*.34,16,PALE,.65);
   dots(x+w/2,y+h*.49,l,18,5.5);text(l+' 回',x+w/2,y+h*.59,14,PALE,.6);
   text(i===3?'今の最大距離 '+Math.round(reachBase(l)):i===0?'今の上限 '+(100+metaMax(l)):i===1?'今の攻撃力 +'+Math.round(100*BAL.atkUp*lg(l,1))+'%':'気力の戻り +'+Math.round(10*lg(l,1))+'%',x+w/2,y+h*.68,17,PALE);
-  text(ok?'残り火 '+c+' で強める':'残り火 '+c+' が必要',x+w/2,y+h*.88,19,ok?GOLD:PALE,ok?1:.45)});back()}
+  text(ok?'残り火 '+c+' で強める':'残り火 '+c+' が必要',x+w/2,y+h*.88,19,ok?GOLD:poor.i===i&&now<poor.t?RED:PALE,ok||poor.i===i&&now<poor.t?1:.45)});back()}
 function book(){embers(14,RED,.35);head('妖の図鑑');
  FOES.forEach(([k,n,w,d],i)=>{const r=port?[30,112+i*126,400,116]:[14+(i%5)*176,108+Math.floor(i/5)*126,168,120],[x,y,rw,rh]=r;box(r);
   foe(k,x+32,y+(port?58:44),k===3?22:17);
@@ -498,28 +507,28 @@ function hist(){head('これまでの夜');const n=meta.hist.length,h=meta.hist[
   [['夜',h.wave===undefined?'—':'第 '+h.wave+' 夜'],['得点',h.score===undefined?'—':h.score+'（最高まで '+Math.max(0,best-h.score)+'）'],['時間',h.time===undefined?'—':Math.floor(h.time/60)+'分'+h.time%60+'秒'],['被弾 / 空振り',v('hits')+' / '+v('whiff')],['最大連斬',v('combo')],['刀',BLADES[h.blade||0][0]]].forEach((a,i)=>row(a[0],a[1],x,147+i*36,w));
   const x2=port?50:470;[['斬った妖',v('kills')],['倒した番人',v('bosses')],['覚醒',v('awake')],['合わせ技',(h.syn||[]).join('・')||'なし']].forEach((a,i)=>row(a[0],a[1],x2,(port?330:147)+i*37,w));
   const c=h.cards||[],cols=c.length>20?6:5,step=Math.min(20,66/Math.max(1,Math.ceil(c.length/cols)-1));c.forEach((t,i)=>text(t,x2+w/cols*(i%cols+.5),(port?500:290)+Math.floor(i/cols)*step,c.length>20?11:13,PALE,.8))}
- const y=port?700:370;btn([x,y,110,44],'新しい',()=>{page=Math.max(0,page-1)},{size:17});btn([x+120,y,110,44],'古い',()=>{page=Math.min(Math.max(0,n-1),page+1)},{size:17});btn([port?290:720,y,120,44],'戻る',()=>go('record'),{size:17})}
+ const y=port?700:370;g.save();if(page<=0)g.globalAlpha=.3;btn([x,y,110,44],'新しい',()=>{page=Math.max(0,page-1)},{size:17});g.globalAlpha=page>=n-1?.3:1;btn([x+120,y,110,44],'古い',()=>{page=Math.min(Math.max(0,n-1),page+1)},{size:17});g.restore();btn([port?290:720,y,120,44],'戻る',()=>go('record'),{size:17})}
 function record(){embers(18,GOLD,.4);head('夜の記録');flame(port?230:185,port?230:300,port?70:130);
  const x=port?60:370,w=port?340:470,y=port?290:136;
  [['最高得点',best,GOLD],['最も深い夜','第 '+(meta.deep||1)+' 夜'],['斬った妖',(meta.kills||0)+' 体'],['倒した番人',(meta.bosses||0)+' 体'],['最も長い連斬',(meta.combo||0)+' 連'],['灯をともした回数',(meta.runs||0)+' 回'],['見た夜明け',(meta.clears||0)+' 回']].forEach((a,i)=>row(a[0],a[1],x,y-6+i*37,w,a[2]));btn(port?[130,620,200,48]:[90,370,190,46],'これまでの夜',()=>{page=0;go('hist')},{size:19});btn(port?[130,690,200,48]:[560,370,190,46],'偉業',()=>go('feats'),{size:21});back()}
 function featList(){embers(18,GOLD,.4);head('偉　業','達成すると残り火がもらえる。段に上限はない');FEATS.forEach((f,i)=>{const l=(meta.feat||[])[i]||0,x=port?50:200,w=port?360:500,y=128+i*36;row(f[0]+'　'+l+' 段',Math.min(meta[f[1]]||0,f[2](l))+' / '+f[2](l),x,y,w,GOLD);if(!port){const a=x+tw(f[0]+'　'+l+' 段',17)+12,b=x+w-tw(Math.min(meta[f[1]]||0,f[2](l))+' / '+f[2](l),24)-12,t=f[2](l)+f[3];text(t,(a+b)/2,y,Math.min(14,(b-a)/tw(t,1)),PALE,.6)}if(port)text('次: '+f[2](l)+f[3],x+w/2,y+40,15,PALE,.55)});back('record')}
-function pause(){embers(14,GOLD,.3);head('中　断',`第 ${S.wave} 夜　得点 ${S.score}`);
+function pause(){embers(14,GOLD,.3);head('中　断',(S.day?'今日の夜　':'')+`第 ${S.wave} 夜　得点 ${S.score}　刀 ${BLADES[S.blade||0][0]}`);
  const lx=port?50:60,w=port?360:380;
  row('灯',Math.ceil(S.light)+' / '+Math.round(S.max),lx,port?140:138,w,S.light<30?RED:GOLD);row('この夜の残り',S.wt<=0||S.second>0||S.en.some(e=>e.k===3)?'番人を倒すまで':Math.ceil(S.wt)+' 秒',lx,port?186:184,w);row('斬った妖',S.total+' 体',lx,port?232:230,w);row('最も長い連斬',S.maxc+' 連',lx,port?278:276,w);
- const rx=port?50:480;text('得たもの',rx+w/2,port?340:134,17,PALE,.6);cards(rx,port?356:150,w,122);
+ const rx=port?50:480;{const y=SYN.filter(a=>syn(a[0])).map(a=>a[0]).join('・');text(y?'合わせ技　'+y:'得たもの',rx+w/2,port?340:134,17,y?GOLD:PALE,y?.95:.6)}if(S.time>0)text('続きから始められる',160,398,13,PALE,.55);if(keys())text('Space 斬る　Shift+Space 大太刀　Esc 再開',MW/2+10,418,14,PALE,.6);else text('長く引いて待つと大太刀',MW/2,412,15,PALE,.6);cards(rx,port?356:150,w,122);
  btn(port?[50,500,360,82]:[300,320,300,70],'再開する',unpause,{main:true,size:27});
  btn(port?[50,600,360,56]:[60,332,200,48],'メニューへ',()=>{bank();keep();go('title')},{size:19});
- mute(port?191:720,port?676:337);btn([port?191:720,port?720:286,78,38],meta.still?'揺れ 切':'揺れ 入',()=>{meta.still=!meta.still;save()},{size:16});btn([630,286,82,38],'曲 '+['大','小','切'][meta.bgm||0],()=>{meta.bgm=((meta.bgm||0)+1)%3;save()},{size:16});btn([630,337,82,38],'効果音 '+['大','小','切'][meta.se||0],()=>{meta.se=((meta.se||0)+1)%3;save();music();sfx(440,660,.2)},{size:14})}
+ mute(port?191:720,port?676:337);btn([port?191:720,port?720:286,78,38],meta.still?'揺れ 切':'揺れ 入',()=>{meta.still=!meta.still;save()},{size:16});btn([630,286,82,38],'曲 '+['大','小','切'][meta.bgm||0],()=>{meta.mute=false;meta.bgm=((meta.bgm||0)+1)%3;save()},{size:16});btn([630,337,82,38],'効果音 '+['大','小','切'][meta.se||0],()=>{meta.mute=false;meta.se=((meta.se||0)+1)%3;save();music();sfx(440,660,.2)},{size:14})}
 function preview(i){const c=CARDS[i];if(c[3]==='技の枠を使う')return[];const old=[S.max,S.light],m={...S.m};c[5](m,grow(i,c[2]),grow(i,c[4]));const max=Math.round(S.max)+(S.max===old[0]?0:3);[S.max,S.light]=old;
  const out=max!==Math.round(old[0])?[['灯の上限 '+Math.round(old[0])+'→'+max,max>old[0]]]:[];
  for(const[k,n,lo,hi,good,inv]of[['len','距離',.6,1.9,1],['width','刃幅',.7,2.6,1],['cd','再使用間隔',.55,2,-1],['cost','消費',.4,2.5,-1],['gain','回復',.4,2.2,1],['drain','気力戻り',.55,2.2,1,1],['hurt','被弾',.5,2.2,-1],['guard','無敵',0,99,1],['atk','攻撃力',.5,9,1]]){const a=S.m[k],v=lim(m[k],lo,hi),f=x=>Math.round((inv?1/x:x)*100),cap=v!==m[k];if(f(a)!==f(v)||cap)out.push([n+' '+f(a)+'→'+f(v)+(cap?'(上限)':''),(f(v)-f(a))*good>0])}return out}
-const tag=(i,n)=>{const c=CARDS[i],ys=SYN.filter(a=>a.slice(1).includes(c[0])),y=ys.find(a=>a.slice(1).some(n=>n!==c[0]&&has(n)))||ys[0];return(c[3]==='技の枠を使う'?'特殊技':(n+1)+'回目')+(y?'　合わせ技：'+y.slice(1).join('＋'):'')};
+const tag=(i,n)=>{const c=CARDS[i],ys=SYN.filter(a=>a.slice(1).includes(c[0])),y=ys.find(a=>a.slice(1).some(n=>n!==c[0]&&has(n)))||ys[0];const f=y&&!syn(y[0])&&y.slice(1).some(n=>n!==c[0]&&has(n));if(f)return'合わせ技「'+y[0]+'」がそろう';return(c[3]==='技の枠を使う'?'特殊技':(n+1)+'回目')+(y?'　合わせ技：'+y.slice(1).join('＋'):'')};
 function choose_(){embers(24,GOLD,.45);text(`第 ${S.wave} 夜を越えた`,MW/2,42,32,PALE);text('得るものには、代償がある',MW/2,70,16,PALE,.65);
  S.picks.forEach((p,i)=>{const r=[30+i*285,84,270,242],x=r[0]+r[2]/2,y=r[1],h=r[3],u=ease((age-i*.09)/.55),c=CARDS[p],n=S.got[p]||0,pv=preview(p).slice(0,2);btns.push({r,fn:()=>choose(i)});const cost=c[3]==='技の枠を使う'&&(S.sk||[]).length>=3?S.sk[0]+'を手放す':c[3];
-  g.save();g.globalAlpha=u;g.translate(0,(1-u)*40);box(r,true);glow(x,y+h*.3,h*.42,GOLD,.1);dots(x,y+17,n,14,4);text(tag(p,n),x,y+42,14,PALE,.9);text(c[0],x,y+98,44,PALE);
+  g.save();g.globalAlpha=u;g.translate(0,(1-u)*40);box(r,true);glow(x,y+h*.3,h*.42,GOLD,.1);dots(x,y+17,n,14,4);{const t=tag(p,n);text(t,x,y+42,14,t.endsWith('そろう')?GOLD:PALE,.9)}if(keys())text(i+1,r[0]+16,r[1]+21,15,PALE,.45);text(c[0],x,y+98,44,PALE);
   line(r[0]+40,y+121,r[0]+r[2]-40,y+121,GOLD,.3,1);text(c[2]===null?c[1]:c[1]+' +'+Math.round((grow(p,c[2])-1)*100)+'%',x,y+147,20,GOLD);text(c[4]===null?cost:c[3]+' +'+Math.round((grow(p,c[4])-1)*100)+'%',x,y+174,20,RED);
   pv.forEach(([t,up],j)=>text(t,x,y+203+j*24,17,up?'150,220,150':'255,120,130'));g.restore()});
- btn([310,342,280,48],'取らずに灯を回復',()=>choose(-1),{size:20});
+ btn([310,342,280,48],S.wave%10===0?'取らずに次へ（灯は満ちる）':'取らずに灯 +'+Math.max(0,Math.round(Math.min(S.light+S.max*BAL.skipHeal,S.max+3)-S.light)),()=>choose(-1),{size:19});
  text('灯 '+Math.ceil(S.light)+' / '+Math.round(S.max)+'　次は第 '+(S.wave+1)+' 夜'+((S.wave+1)%10===0?'、番人が二体現れる'+(S.wave+1===BAL.dawn?'。越えれば夜明け':''):(S.wave+1)%3===0?'、番人が現れる':''),MW/2,418,17,(S.wave+1)%10===0||(S.wave+1)%3===0?RED:PALE,.9)}
 function over(){embers(12,PALE,.25);const u=ease((age-.2)/1.2),mx=MW/2;
  text(S.won?'夜が明けた':'灯は消えた',port?mx:250,port?80:92,54,PALE);
@@ -538,10 +547,10 @@ function share(){const u=/^http/.test(location.protocol)?location.origin+locatio
 // 夜明け：ここで終えるか、終わりのない夜へ進むか
 function dawn(){const u=ease(age/2),v=g.createLinearGradient(0,MH,0,0);v.addColorStop(0,rgba('255,150,80',.34*u));v.addColorStop(.6,rgba('255,209,133',.08*u));v.addColorStop(1,'rgba(0,0,0,0)');g.save();g.setTransform(1,0,0,1,0,0);const vv=g.createLinearGradient(0,H,0,0);vv.addColorStop(0,rgba('255,150,80',.34*u));vv.addColorStop(.7,rgba('255,209,133',.06*u));vv.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=vv;g.fillRect(0,0,W,H);g.restore();embers(40,GOLD,.7);
  text('夜が明けた',MW/2,110-14*(1-u),64,PALE,u);text('十の夜を越え、灯を繋ぎきった',MW/2,156,19,GOLD,.9*u);
- row('得点',S.score,270,204,360,GOLD);row('斬った妖',S.total+' 体',270,242,360);text('残り火 +10　夜明けを見た回数 '+meta.clears,MW/2,284,16,PALE,.8);
- btn([110,316,330,76],'終わりのない夜へ',offer,{main:true,size:25});btn([460,316,330,76],'ここで終える',()=>{S.dawning=false;finish(true)},{size:23})}
+ row('得点',S.score,270,204,360,GOLD);row('斬った妖',S.total+' 体',270,242,360);text('残り火 +10　続けても夜明けの記録は残る',MW/2,284,16,PALE,.8);
+ btn([110,316,330,76],'終わりのない夜へ',offer,{main:true,size:25});btn([460,316,330,76],'ここで終える',()=>{S.dawning=false;finish(true)},{size:23,hard:true})}
 // 刀を選ぶ
-function blade(){embers(18,GOLD,.4);head('刀を選ぶ','刀ごとに、斬り方が変わる');BLADES.forEach((b,i)=>{const r=[30+(i%3)*285,106+Math.floor(i/3)*128,270,118],[x,y,w]=r,ok=b[3](),on=(meta.blade||0)===i,mx=x+w/2;box(r,on);if(ok){meta.seen=(meta.seen||0)|1<<i;btns.push({r,fn:()=>{if(age<.4)return;meta.blade=i;save();sfx(440,880,.3)}});if(on)glow(mx,y+50,90,GOLD,.14);text(b[0],mx,y+42,30,on?GOLD:PALE);text(b[1],mx,y+72,16,PALE,.9);text(b[2],mx,y+96,14,i?RED:PALE,.8)}else{text('？',mx,y+42,30,PALE,.4);text(b[5],mx,y+72,16,PALE,.6);text('と、手に入る',mx,y+96,14,PALE,.45)}});
+function blade(){embers(18,GOLD,.4);head('刀を選ぶ',saved()?'続きの夜では変わらない。次に灯をともした時から':'刀ごとに、斬り方が変わる');BLADES.forEach((b,i)=>{const r=[30+(i%3)*285,106+Math.floor(i/3)*128,270,118],[x,y,w]=r,ok=b[3](),on=(meta.blade||0)===i,mx=x+w/2;box(r,on);if(ok){meta.seen=(meta.seen||0)|1<<i;btns.push({r,fn:()=>{if(age<.4)return;meta.blade=i;save();sfx(440,880,.3)}});if(on)glow(mx,y+50,90,GOLD,.14);text(b[0],mx,y+42,30,on?GOLD:PALE);text(b[1],mx,y+72,16,PALE,.9);text(b[2],mx,y+96,14,i?RED:PALE,.8)}else{text('？',mx,y+42,30,PALE,.4);text(b[5],mx,y+72,16,PALE,.6);text('と、手に入る',mx,y+96,14,PALE,.45)}});
  back()}
 // 合わせ技の一覧
 function arts(){embers(18,GOLD,.4);head('合わせ技','二つのカードがそろうと生まれる');SYN.forEach((a,i)=>{const y=126+i*34;text(a[0],150,y,21,GOLD);text(a.slice(1).join('＋'),330,y,17,PALE,.85);text(SYND[a[0]],630,y,16,PALE,.7);line(90,y+11,810,y+11,PALE,.1,1)});back()}
@@ -563,7 +572,7 @@ let last=performance.now();
 function loop(t){const prev=last,dt=Math.min((t-last)/1000,.033);last=t;if(state==='play'&&(autoT+=dt)>5){autoT=0;keep()}now=t/1000;wait=state==='choose'||state==='over'||state==='dawn'?wait+dt:0;
  if(port&&state==='play'){state='pause';queued=null}
  if(state!=='play')aim=null;
- if(aim){if(aim.on&&aim.f>=1&&canBig()&&ready<=0){const h=aim.hold||0;aim.hold=h+dt;if(h<BAL.hold&&aim.hold>=BAL.hold){sfx(220,440,.25,'triangle',.16);noise(700,.25,.18)}}else aim.hold=0}
+ if(aim){if(aim.on&&aim.f>=1&&canBig()&&ready<=0){const h=aim.hold||0;aim.hold=h+dt;if(h<BAL.hold&&aim.hold>=BAL.hold){sfx(220,440,.25,'triangle',.16);noise(700,.25,.18)}}else{aim.hold=0;if(aim.on&&aim.f>=1&&ready<=0&&state==='play'){const h=aim.no||0;aim.no=h+dt;if(h<BAL.hold&&aim.no>=BAL.hold)pop(S.x,S.y-44,'大太刀には灯が足りない',RED,17,1.1)}else aim.no=0}}
  if(state==='play'&&ready>0){const n=Math.ceil(ready/COUNT);ready-=dt;const k=Math.ceil(ready/COUNT);if(k!==n)sfx(k>0?440:880,k>0?440:880,.12,'triangle',.12)}
  else if(state==='play'){if(S.stop>0)S.stop-=dt;else {let r=Math.min((t-prev)/1000,.1)*(aim&&aim.on?Math.max(.25,.6-.1*S.m.calm):1);while(r>1e-4&&state==='play'&&!(S.stop>0)){const h=Math.min(r,1/60);step(h);r-=h}}}
  if(state!==shown){old.width=W;old.height=H;old.getContext('2d').drawImage(cv,0,0);fade=shown==='intro'&&state==='title'?0:1;age=0;shown=state}
