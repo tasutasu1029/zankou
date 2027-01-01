@@ -53,7 +53,7 @@ let IL=0,IR=0,IT=0,CX=640,CY=360,AX=620,AY=340,VW=1280,VH=720,port=false,MW=900,
 })();
 let btns=[],sized=false;const TAU=Math.PI*2,GOLD='255,209,133',RED='235,56,71',PALE='219,224,240',TOP=60;
 // ---- 版：変更して公開するたびに上げる（題名画面の下に出る）----
-const APP_VER='5-4';
+const APP_VER='5-5';
 // ---- バランス調整値（数字をいじるのはここ）----
 const BAL={
  reachMin:55,reach:195,reachUp:.4,  // 踏み込み距離：最短・初期の最大・恒久強化で伸びる割合の上限
@@ -69,6 +69,7 @@ const BAL={
  core:1.5,graze:.6,back:1.3,          // 当たり方の倍率：芯・かすり・盾持ちの背中
  few:1,fewTo:8,                       // 序盤の妖の少なさ（1 で第1夜は半分）と、元の数に戻る夜。少ない分、一体の見返りが増える
  hurt:.9,hurtUp:.04,inv:.9,                  // 一夜ごとの被弾増加・被弾後の無敵(秒)
+ early:.7,earlyTo:8,                 // 序盤の妖の遅さ（第1夜の速さの割合。歩きより遅い）と、元の速さに戻る夜
  speedUp:.01,speedMax:1.45,         // 一夜ごとの妖の速さ増加と上限
  bossHeal:.4,skipHeal:.25,           // 番人撃破・カード見送りの回復（上限に対する割合）
  spawn:1.25,spawnUp:.14,          // 妖の出る間隔(秒)と、一夜ごとに詰まる率
@@ -222,6 +223,7 @@ function boss(type){S.bn=(S.bn||0)+1;const ty=type===undefined?S.ord[(S.bn-1)%4]
 // 番人の夜は一騎打ち。群の番人だけは、ゆっくり妖を呼び続ける。duel：0 いない・1 一騎打ち・2 群の番人
 const duel=()=>{const b=S.en.filter(e=>e.k===3);return b.length?b.some(e=>e.type===2)?2:1:S.second>0?1:0};
 // 始めのうちの番人は弱い（第3夜 6割、第6夜 8割、第9夜から元の強さ）
+const easy=()=>S.dp>=4?1:lim(BAL.early+(1-BAL.early)*(S.wave-1)/(BAL.earlyTo-1),BAL.early,1),brisk=()=>.5+.5*easy(); // 足取りと、弾・突進（半分だけ緩める）
 const mild=()=>S.dp>=4?1:lim(.4+.0667*S.wave,.6,1);
 const graze=(e,q)=>{if(!(e.gt>0))e.pend=(e.pend||0)+atk()/10*q};
 // 番人に与える傷：三分の一ごとに守りの間をはさむ。一太刀で削れる量にも限りがある
@@ -408,8 +410,8 @@ const wide=()=>(awake()?1.6:1)*(S.big?BAL.bigWide:1)*S.m.width*(S.light<30?1+.35
 const walk=()=>85+60*lg(Math.min(D(),12),3);
 const FOE=[
 {name:'這い火',hp:12,sides:3,r:19,move:walk},
-{name:'射ち目',hp:15,sides:6,r:20,move:(e,dt,d,ux,uy)=>{if(e.t<.6&&e.t+dt>=.6)snd('tell');if(e.t<=0){snd('shot');e.rec=.18;e.t=2.6/(1+.06*Math.min(D(),12));const q=Math.min(320,210+90*lg(D(),5));S.bul.push({x:e.x,y:e.y,vx:ux*q,vy:uy*q})}return d>260?70:-55}},
-{name:'猛り',hp:18,sides:4,r:21,move:(e,dt,d,ux,uy)=>{if(e.rush>0){e.rush-=dt;e.x+=e.dx*620*dt;e.y+=e.dy*620*dt}else if(e.t>.75){if(e.t-dt<=.75)snd('rushline',200);e.dx=ux;e.dy=uy;return 45}else if(e.t<=0){e.rush=.55;e.t=2.6;snd('rush')}}},
+{name:'射ち目',hp:15,sides:6,r:20,move:(e,dt,d,ux,uy)=>{if(e.t<.6&&e.t+dt>=.6)snd('tell');if(e.t<=0){snd('shot');e.rec=.18;e.t=2.6/(1+.06*Math.min(D(),12));const q=Math.min(320,210+90*lg(D(),5))*brisk();S.bul.push({x:e.x,y:e.y,vx:ux*q,vy:uy*q})}return d>260?70:-55}},
+{name:'猛り',hp:18,sides:4,r:21,move:(e,dt,d,ux,uy)=>{if(e.rush>0){e.rush-=dt;const v=620*brisk();e.x+=e.dx*v*dt;e.y+=e.dy*v*dt}else if(e.t>.75){if(e.t-dt<=.75)snd('rushline',200);e.dx=ux;e.dy=uy;return 45}else if(e.t<=0){e.rush=.55/brisk();e.t=2.6;snd('rush')}}},
 {name:'番人',sides:8,r:42},
 {name:'双つ身',hp:16,sides:5,r:21,move:walk},
 {name:'盾持ち',hp:20,sides:6,r:23,move:(e,dt,d,ux,uy)=>{const k=Math.min(1,1.3*dt);e.fx+=(ux-e.fx)*k;e.fy+=(uy-e.fy)*k;const n=Math.hypot(e.fx,e.fy)||1;e.fx/=n;e.fy/=n;return 60}},
@@ -482,7 +484,7 @@ function endNight(){S.clr=0;if(S.wave===BAL.dawn&&!S.dawn){S.dawn=S.dawning=true
 function calm(dt){S.parts=S.parts.filter(q=>{q.x+=q.vx*dt;q.y+=q.vy*dt;q.vx*=.9;q.vy*=.9;return(q.t-=dt)>0});for(const k of['trail','melt','pops','slash'])S[k]=(S[k]||[]).filter(q=>(q.t-=dt)>0);S.shake=Math.max(0,S.shake-45*dt)}
 function step(dt){if(S.dying>0){calm(dt*.3);if((S.dying-=dt)<=0)finish(false);return}if(S.clr>0){calm(dt);if((S.clr-=dt)<=0)endNight();return}S.guardT-=dt;
  S.time+=dt;if(!awake()&&!S.tut)S.light-=ebb()*(S.walk?lim(BAL.walkEbb-.3*S.m.quiet,1,9):1)*dt;S.cd-=dt;S.inv-=dt;S.shake=Math.max(0,S.shake-45*dt);S.rest=Math.max(0,(S.rest||0)-dt);if(S.tut)tutor();else lastRush();if(!S.rest)S.sp=Math.min(100,(S.sp??100)+36/S.m.drain/omen()[4]*(S.walk?Math.min(1,BAL.walkSp+.2*S.m.quiet):1)*dt);if(S.intro&&(S.intro.t-=dt)<=0)S.intro=null;S.awake=Math.max(0,(S.awake||0)-dt);if(S.second>0){if(!S.en.some(e=>e.k===3))S.second=Math.min(S.second,2);if((S.second-=dt)<=0)boss(4)}{const b=S.en.filter(e=>e.k===3);if(b.length>1){const[p,q]=b,dx=q.x-p.x||1,dy=q.y-p.y,d=Math.hypot(dx,dy);if(d<130){const k=(130-d)/d/2*Math.min(1,6*dt);p.x-=dx*k;p.y-=dy*k;q.x+=dx*k;q.y+=dy*k;clamp(p,42);clamp(q,42)}}}S.flash=Math.max(0,(S.flash||0)-3*dt);S.stain=(S.stain||[]).filter(q=>(q.t-=dt)>0);S.slash=(S.slash||[]).filter(q=>(q.t-=dt)>0);
- const haste=Math.min(BAL.speedMax,1+BAL.speedUp*(D()-1))*omen()[2]*(S.dp>=1?1.08:1);
+ const haste=Math.min(BAL.speedMax,1+BAL.speedUp*(D()-1))*omen()[2]*(S.dp>=1?1.08:1)*easy();
  const ax=S.x,ay=S.y,cut=S.dash>0;
  if(cut){S.walk=0;const d=1500*Math.min(dt,S.dash);S.dash-=dt;S.x+=S.dx*d;S.y+=S.dy*d;S.trail.push({x:S.x,y:S.y,t:S.big&&S.m.path?1.8:.25,f:S.big})}
  else{S.boost=1;const k=Math.exp(-14*dt);S.vx=(S.vx||0)*k;S.vy=(S.vy||0)*k;S.x+=S.vx*dt;S.y+=S.vy*dt;const w=legs();S.walk=0;if(w){clamp(S,24);const x=S.x,y=S.y;S.x+=w[0]*dt;S.y+=w[1]*dt;clamp(S,24);if(Math.hypot(S.x-x,S.y-y)>Math.hypot(...w)*dt*.3){S.walk=1;S.wn=(S.wn||0)+dt}if(S.tut===4){S.fw=(S.fw||0)+Math.hypot(S.x-x,S.y-y)}if((S.wp=(S.wp||0)-dt)<=0){S.wp=.09;S.parts.push({x:S.x-w[0]*.06,y:S.y-w[1]*.06,vx:-w[0]*.25,vy:-w[1]*.25-8,t:.32,c:GOLD})}}if(S.m.run){const was=S.run||0;S.run=S.walk?Math.min(.8,was+dt):Math.max(0,was-dt*.5);if(was<.6&&S.run>=.6)sfx(620,930,.09,'sine',.05)}}
