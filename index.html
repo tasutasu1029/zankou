@@ -53,7 +53,7 @@ let IL=0,IR=0,IT=0,CX=640,CY=360,AX=620,AY=340,VW=1280,VH=720,port=false,MW=900,
 })();
 let btns=[],sized=false;const TAU=Math.PI*2,GOLD='255,209,133',RED='235,56,71',PALE='219,224,240',TOP=60;
 // ---- 版：変更して公開するたびに上げる（題名画面の下に出る）----
-const APP_VER='5-7';
+const APP_VER='5-8';
 // ---- バランス調整値（数字をいじるのはここ）----
 const BAL={
  reachMin:55,reach:195,reachUp:.4,  // 踏み込み距離：最短・初期の最大・恒久強化で伸びる割合の上限
@@ -150,7 +150,7 @@ const grow=(i,p)=>p===null?1:1+p/(1+(S.got[i]||0)),lg=(w,d)=>Math.log2(1+w/d);
 let fromIntro=false,state='intro',S,best=0,wait=0,now=0,scale=1,ox=0,oy=0,W=1,H=1,queued=null,aim=null,mouse={x:900,y:360},ac;
 try{best=+localStorage.getItem('zankou')||0}catch(e){}
 
-let dprCap=2;const old=document.createElement('canvas');let fade=0,shown='intro',age=0,lag=100,roll=0,tint=0;
+let dprCap=2;const old=document.createElement('canvas');let fade=0,shown='intro',age=0,lag=100,roll=0,tint=0,ghN=5;
 const ease=t=>1-Math.pow(1-Math.max(0,Math.min(1,t)),3),mix=(a,b,k,dt)=>a+(b-a)*(1-Math.exp(-k*dt));
 const metaMax=l=>Math.round(60*Math.log2(1+l/6));
 const META=[['灯の器','灯の上限を上げる'],['刃の記憶','攻撃力と刃の幅を上げる'],['静かな息','気力と灯を長くもたせる'],['踏み込み','距離と歩く速さを上げる']];
@@ -736,10 +736,11 @@ function world(){g.setTransform(scale,0,0,scale,0,0);g.save();if(state==='play'&
  for(const q of S.melt){const u=1-q.t/.7,n=SIDES[q.k];if(q.cut&&u<.3)continue;glow(q.x,q.y,30+u*60,GOLD,.45*(1-u));blob(q.x,q.y,18*(1+ease(u)*1.6),n,q.rot+u,u*9);g.strokeStyle=rgba(GOLD,(1-u)*(1-u));g.lineWidth=3*(1-u)+.5;g.stroke()}
  halves();
  if(tint>.01){const v=g.createRadialGradient(S.x,S.y,90,S.x,S.y,430);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,rgba('0,0,0',.5*tint));g.fillStyle=v;g.fillRect(x,y,AX*2,AY*2);for(let i=0;i<3;i++){const u=frac(vt*1.4+i/3);circle(S.x,S.y,30+u*260,PALE,.3*(1-u)*tint,2.5*(1-u)+.5)}
-  const at=performance.now();for(const e of S.en){if(e.born>0)continue;const r=rad(e),gh=e.gh||(e.gh=[]),l=gh[gh.length-1];
+  const at=performance.now(),ghT=S.en.length>10?2:5;ghN+=(ghT-ghN)*(tint<.1?1:.06);for(const e of S.en){if(e.born>0)continue;const r=rad(e),gh=e.gh||(e.gh=[]),l=gh[gh.length-1];
     if(!l||Math.hypot(e.x-l.x,e.y-l.y)>=7)gh.push({x:e.x,y:e.y,rot:e.k===3?now*.6:e.k===1?now:Math.atan2(S.y-e.y,S.x-e.x),at});
-    while(gh.length&&at-gh[0].at>1600&&gh.length>1)gh.shift();while(gh.length>(S.en.length>10?2:5))gh.shift();
-    for(const q of gh){const u=1-(at-q.at)/1600;if(u<=0)continue;body(e.k,q.x,q.y,r,q.rot);g.strokeStyle=rgba(TINT[e.k],(S.en.length>10?.3:.55)*u*tint);g.lineWidth=2;g.stroke()}}
+    // 残像：後ろへ離れるほど薄くなり、消える位置でちょうど透明になる
+    const z=gh[gh.length-1],w=Math.min(1,Math.hypot(e.x-z.x,e.y-z.y)/7),far=i=>gh.length-1-i+w;while(gh.length>1&&(at-gh[0].at>1600||far(0)>=ghN))gh.shift();
+    for(let i=0;i<gh.length;i++){const q=gh[i],u=(1-(at-q.at)/1600)*(1-far(i)/ghN);if(u<=.01)continue;body(e.k,q.x,q.y,r,q.rot);g.strokeStyle=rgba(TINT[e.k],(.13+.1*ghN)*u*tint);g.lineWidth=2;g.stroke()}}
    for(const b of S.bul){const n=Math.hypot(b.vx,b.vy)||1;for(let i=S.bul.length>40?2:4;i;i--)circle(b.x-b.vx/n*i*11*tint,b.y-b.vy/n*i*11*tint,6-i,'255,170,170',(.6-i*.12)*tint)}}
  if(tint<=.01)for(const e of S.en)e.gh=null;
  if(S.intro&&state==='play'){const k=ease((1.8-S.intro.t)/.25),a=Math.min(1,S.intro.t*3)*k;g.fillStyle=rgba('7,7,10',.6*a);g.fillRect(CX-AX,CY-96,AX*2,72);line(CX-AX,CY-96,CX+AX,CY-96,RED,a,2);line(CX-AX,CY-24,CX+AX,CY-24,RED,a,2);text(S.intro.n,CX-60*(1-k),CY-47,36,RED,a)}
